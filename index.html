@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>음악 역량 체크 웹앱</title>
+<meta name="claude:search" content="음악 교과에서 학생별로 음악 역량과 특성 어휘를 체크박스로 고르고 관찰 메모를 적는 입력 양식. 17개 영역 306개 어휘를 검색하고, 우클릭으로 어휘를 고치거나 더하고 빼고, 반별 명렬을 바꾸고, 고른 내용을 복사하거나 CSV로 내려받는다. 흰 바탕에 하늘색 표시. 음악 세특 작성용 체크리스트.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#191816);--ink:light-dark(#1d1b18,#f4f1ea);--mute:light-dark(#625d54,#b5aea1);--line:light-dark(#d9d5cc,#423e37);--pen:#8ed1fc;--soft:light-dark(#f6f4ee,#25231f);--act:light-dark(#1d1b18,#f4f1ea)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:110px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans KR","Malgun Gothic","Apple SD Gothic Neo",sans-serif;overflow-x:clip;word-break:keep-all}
+button,input,textarea{font:inherit;color:inherit}
+button{min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:6px;background:var(--bg);cursor:pointer;white-space:nowrap}
+button:hover{border-color:var(--ink)}button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid #2867e8;outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+header{background:var(--pen);color:#1d1b18;padding:12px max(16px,calc(50vw - 764px));display:flex;flex-wrap:wrap;gap:6px 24px;align-items:center;justify-content:space-between}
+h1{font-size:26px;line-height:1.1;margin:0;font-weight:700}
+header p{margin:0;font-size:14px;flex:1 1 100%}
+.out{display:flex;flex-wrap:wrap;gap:6px}.out button{min-height:38px;background:#fff;color:#1d1b18;border-color:#1d1b18}.out #csv{background:#1d1b18;color:#fff}
+</style>
+<header><h1>음악 역량 체크</h1><div class="out"><button id="copy" disabled>이 학생 복사</button><button id="copyall" disabled>전체 학생 복사</button><button id="csv" disabled hidden>엑셀용 파일 받기</button></div><p id="status" role="status">저장된 내용을 불러오는 중입니다</p></header>
+<style>
+.app{max-width:1560px;margin:auto;padding:0 16px 48px;display:grid;grid-template-columns:148px minmax(0,1fr);gap:0 16px}
+#list{position:sticky;top:0;align-self:start;max-height:100vh;overflow-y:auto;padding:10px 3px}
+#list button{display:flex;width:100%;align-items:center;gap:6px;border-color:transparent;text-align:left;min-height:32px;padding:0 7px;font-size:15px}
+#list small{color:var(--mute);font-size:13px}#list b{font-weight:500;overflow:hidden;text-overflow:ellipsis}
+#list i{margin-left:auto;font-style:normal;font-size:13px;font-weight:700}
+#list [aria-current=true]{background:var(--act);color:var(--bg)}#list [aria-current=true] small{color:inherit}
+.bar{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:2px solid var(--ink);padding:8px 0;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.bar button{padding:0 10px}.bar button,.row button,.cls button,.cls select{min-height:38px}
+h2{margin:0 auto 0 0;font-size:25px;line-height:1.2}h2 small{font-size:15px;font-weight:400;color:var(--mute);margin-left:8px}
+@media(max-width:620px){.app{display:block}#list{position:static;display:flex;gap:4px;overflow-x:auto;padding:6px 0;max-height:none}#list button{width:auto;flex:none;min-height:40px}}
+</style>
+<style>
+.cls{max-width:1560px;margin:auto;padding:10px 16px 0;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+select,dialog input[type=text]{font:inherit;color:inherit;min-height:44px;border:1px solid var(--mute);border-radius:6px;background:var(--bg);padding:0 12px}
+#cls{flex:0 1 280px}.priv{flex:1 1 100%;margin:0;font-size:14px;color:var(--mute)}#bt{margin:0 0 8px;font-size:14px}#empty{max-width:1240px;margin:auto;padding:48px 16px}#empty p{margin:0 0 12px}
+dialog{width:min(560px,calc(100vw - 32px));border:0;border-radius:8px;background:var(--bg);color:var(--ink);padding:24px;max-height:calc(100vh - 32px);overflow:auto}
+dialog::backdrop{background:#000a}dialog h2{margin:0 0 14px}dialog label{font-weight:500}dialog input[type=text]{width:100%;margin:4px 0 14px}
+dialog p{margin:0 0 12px;font-size:15px}#names{margin-bottom:8px;font-variant-numeric:tabular-nums}#drop{margin-right:auto;color:light-dark(#b3261e,#ff9d94)}
+</style>
+<div class="cls"><label for="cls">명렬</label><select id="cls" disabled></select><button id="edit" disabled>명렬 편집</button><button id="add" disabled>새 명렬 추가</button><button id="bk">백업과 복원</button><p class="priv">명렬과 체크 내용은 지금 쓰는 브라우저에만 저장되며 다른 사람에게 보이지 않습니다. 여럿이 쓰는 컴퓨터에서는 다 쓴 뒤 명렬을 삭제하세요.</p></div>
+<div id="empty" hidden><p>등록된 학생이 없습니다. 학번 또는 번호와 이름을 붙여 넣으면 바로 시작할 수 있습니다.</p><button id="add2">새 명렬 추가</button></div>
+<div class="app" id="work" hidden><nav id="list" aria-label="학생 목록"></nav><main>
+<div class="bar"><h2 id="who" aria-live="polite"></h2><button id="prev">이전</button><button id="next">다음</button><button id="undo">되돌리기</button><button id="clear">모두 해제</button></div>
+<style>
+.pick{background:var(--soft);padding:10px 12px;margin:6px 0 10px;border-radius:6px}
+.hint span{font-weight:400;font-size:14px;color:var(--mute)}.hint{margin:10px 0 0;font-weight:500}.sel{display:flex;gap:10px;margin-bottom:4px}.sel span{flex:none;font-weight:500;line-height:32px}#chosen{margin:0;min-height:36px}#chosen button{background:var(--pen);color:#1d1b18;border:0;border-radius:4px;padding:0 10px;margin:0 4px 4px 0;min-height:32px;white-space:normal}
+.pick label{font-weight:500;margin-right:6px}#memohelp{font-size:14px;color:var(--mute)}
+textarea,#q{width:100%;border:1px solid var(--mute);border-radius:6px;background:var(--bg);padding:10px 12px}
+textarea{display:block;margin:2px 0 8px;resize:vertical}
+.row{display:flex;flex-wrap:wrap;gap:8px}.row .go{background:var(--act);color:var(--bg);border-color:var(--act)}
+.find{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.find input[type=search]{flex:1 1 200px;width:auto;min-height:44px}
+.tog{display:flex;gap:8px;align-items:center;min-height:44px}
+fieldset{border:0;margin:0;padding:9px 0 5px;border-bottom:1px solid var(--line)}legend{padding:0;font-weight:700;font-size:16px;float:left;width:100%;margin-bottom:2px}legend span{font-weight:400;font-size:14px;color:var(--mute);margin-left:8px}
+.w{clear:both;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(176px,47%),1fr));gap:1px 4px}
+.w label{display:flex;gap:5px;align-items:center;min-height:30px;padding:2px 4px 2px 5px;border-radius:4px;cursor:pointer;line-height:1.2;font-size:15px;letter-spacing:-.02em}
+@media(pointer:coarse){.w label{min-height:40px}#list button{min-height:40px}}
+.w label:hover{background:var(--soft)}.w label:has(:checked){background:var(--pen);color:#1d1b18;font-weight:500}
+input[type=checkbox]{width:17px;height:17px;flex:none;margin:0;accent-color:#1d1b18}
+#all input{color-scheme:light}
+</style>
+<p class="hint">아래에서 어울리는 역량과 특성을 체크하세요. <span>단어를 마우스 오른쪽 단추로 누르면 수정, 삭제, 추가할 수 있습니다.</span></p>
+<section class="pick"><div class="sel"><span>고른 특성</span><p id="chosen"></p></div><label for="memo">관찰 메모</label> <span id="memohelp">아래에서 선택한 것 외에 곡 이름이나 활동 장면 등 추가할 메모를 적는 칸입니다.</span><textarea id="memo" aria-describedby="memohelp" rows="1" maxlength="2000"></textarea></section>
+<div class="find"><input id="q" type="search" placeholder="어휘 찾기" aria-label="어휘 찾기"><label class="tog"><input id="only" type="checkbox">고른 것만 보기</label></div>
+<style>
+#areas{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}#areas button{flex:none;font-size:14px;padding:0 9px;min-height:32px}
+#areas [aria-pressed=true]{background:var(--act);color:var(--bg);border-color:var(--act)}
+@media(max-width:820px){#areas{flex-wrap:nowrap;overflow-x:auto;padding:4px 0}}
+</style><div id="areas" role="group" aria-label="영역 고르기"></div><div id="all"></div><p id="none" hidden>해당하는 어휘가 없습니다.</p>
+</main></div>
+<footer style="padding:0 16px 20px;text-align:center;font-size:13px;color:var(--mute)">@yemusict</footer>
+<dialog id="bdlg" aria-labelledby="bh"><h2 id="bh">백업과 복원</h2>
+<p>아래 글을 복사해 두면 다른 컴퓨터로 옮기거나, 브라우저 기록이 지워졌을 때 되살릴 수 있습니다. 학생 정보가 들어 있으니 안전한 곳에 보관하세요.</p>
+<label for="bt">백업 글</label><textarea id="bt" rows="7" spellcheck="false"></textarea>
+<p id="bn" role="status">복원하려면 위 칸의 글을 지우고 보관해 둔 백업 글을 붙여 넣으세요.</p>
+<div class="row"><button id="bcopy" class="go">백업 글 복사</button><button id="bload">붙여 넣은 글로 복원</button><button id="bclose">닫기</button></div></dialog>
+<style>
+#menu{position:fixed;z-index:9;width:224px;background:var(--bg);border:1px solid var(--ink);border-radius:8px;padding:6px;box-shadow:0 6px 20px #0004}
+#menu p{margin:0;padding:4px 10px 6px;font-size:14px;color:var(--mute);border-bottom:1px solid var(--line);margin-bottom:4px}
+#menu button{display:block;width:100%;border:0;text-align:left;min-height:38px;padding:4px 10px;white-space:normal}#menu button:hover,#menu button:focus{background:var(--soft)}
+#mdel{color:light-dark(#b3261e,#ff9d94)}.w label.aim{outline:2px solid var(--ink)}#all{-webkit-touch-callout:none}#all label{user-select:none;-webkit-user-select:none}
+#toast{position:fixed;z-index:8;left:50%;bottom:20px;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 32px);display:flex;gap:12px;align-items:center;background:var(--act);color:var(--bg);border-radius:8px;padding:10px 14px}
+#toast button{background:transparent;border-color:currentColor;min-height:34px}
+</style>
+<div id="menu" role="menu" aria-label="단어 메뉴" hidden><p id="mw"></p><button role="menuitem" id="medit">이 단어 수정</button><button role="menuitem" id="mdel">이 단어 삭제</button><button role="menuitem" id="madd">이 영역에 단어 추가</button><button role="menuitem" id="mreset">모든 단어를 처음대로</button></div>
+<div id="toast" role="status" hidden><span id="tmsg"></span><button id="tundo">되돌리기</button></div>
+<dialog id="wdlg" aria-labelledby="wh"><form id="wform"><h2 id="wh"></h2><label for="wt" id="wl"></label><input id="wt" type="text" maxlength="300" autocomplete="off"><p id="wn" role="status"></p>
+<div class="row"><button type="button" id="wcancel">취소</button><button id="wsave" class="go">저장</button></div></form></dialog>
+<dialog id="dlg" aria-labelledby="dt"><form id="form"><h2 id="dt"></h2>
+<label for="title">명렬 이름</label><input id="title" type="text" maxlength="40" placeholder="예: 2학년 3반" autocomplete="off">
+<label for="names">학번 또는 번호와 이름</label><p>한 줄에 한 명씩 적습니다. 학번(20301 홍길동)과 번호(1 홍길동) 모두 쓸 수 있고, 엑셀이나 한글 표의 칸을 그대로 붙여 넣어도 됩니다.</p>
+<textarea id="names" rows="10" placeholder="20301 홍길동 또는 1 홍길동"></textarea>
+<label class="tog" id="keepbox" hidden><input id="keep" type="checkbox">학번이나 번호는 같고 이름만 고친 것입니다. 기록을 이어 씁니다</label>
+<p id="note" role="status"></p>
+<div class="row"><button type="button" id="drop">이 명렬 삭제</button><button type="button" id="cancel">취소</button><button id="save" class="go">저장</button></div></form></dialog>
+<script>
+{
+const A=[
+["가창","노래를 즐겨 부르는,음색이 고운,맑은 소리로 노래하는,힘 있는 소리로 노래하는,노랫말을 또렷이 전하는,노랫말의 뜻을 살려 부르는,감정을 담아 노래하는,높은 음을 편안하게 내는,낮은 음을 안정되게 내는,음역이 넓은,부드럽게 이어 부르는,또박또박 끊어 부르는,곡의 분위기에 맞게 부르는,외워서 자신 있게 부르는,자기 목소리의 특징을 아는,독창을 자신 있게 하는,외국어 노래의 발음을 잘 살리는,반주에 맞추어 노래하는"],
+["호흡·발성","호흡이 안정된,호흡이 긴,숨 쉴 곳을 잘 아는,배로 숨 쉬는 법을 익힌,바른 자세로 노래하는,입 모양이 바른,발음이 분명한,울림이 풍부한,소리를 편안하게 내는,소리의 방향을 잘 잡는,목을 아끼며 노래하는,소리의 크기를 잘 조절하는,첫소리를 부드럽게 내는,긴 음을 고르게 유지하는,음색을 다양하게 바꾸는,발성 연습에 충실한,말하듯 자연스럽게 소리 내는,소리가 또랑또랑한"],
+["기악","악기를 능숙하게 다루는,연주 자세가 바른,손가락 움직임이 정확한,운지법을 잘 익힌,소리를 고르게 내는,악기의 음색을 잘 살리는,빠른 부분을 매끄럽게 연주하는,느린 부분을 깊이 있게 연주하는,주법을 다양하게 활용하는,악기를 소중히 관리하는,새 악기를 빨리 익히는,여러 악기를 다룰 줄 아는,두 손을 조화롭게 쓰는,악기의 음을 잘 맞추는,반주를 잘하는,독주를 자신 있게 하는,타악기를 힘차게 연주하는,곡 전체를 끝까지 연주하는"],
+["박자·장단","박자감이 좋은,박자를 정확히 지키는,빠르기를 일정하게 유지하는,빠르기 변화를 잘 살리는,강박과 약박을 잘 느끼는,쉼표를 정확히 지키는,당김음을 잘 살리는,붙점을 정확히 표현하는,셋잇단음을 고르게 나누는,복잡한 박자를 이해하는,박자가 바뀌어도 잘 따라가는,박을 잘게 나누어 세는,손뼉으로 박을 정확히 치는,몸으로 박을 표현하는,들은 박자를 그대로 따라 하는,장단에 맞추어 움직이는,함께 연주할 때 박을 이끄는,시작과 끝을 정확히 맞추는"],
+["음정·가락","음정이 정확한,음감이 뛰어난,음의 높낮이를 잘 구별하는,반음과 온음을 구별하는,장조와 단조의 느낌을 구별하는,시작음을 정확히 잡는,도약하는 음을 정확히 내는,계이름으로 노래하는,스스로 음정을 바로잡는,가락의 흐름을 잘 느끼는,가락을 자연스럽게 이어 가는,가락을 빨리 외우는,들은 가락을 그대로 따라 하는,반복되는 가락을 알아채는,가락의 절정을 살리는,꾸밈음을 잘 살리는,조가 바뀌어도 잘 따라가는,들은 음을 악보로 옮기는"],
+["합창·합주","화음을 조화롭게 맞추는,화음의 어울림을 느끼는,다른 성부를 들으며 노래하는,자기 성부를 안정되게 지키는,소리를 잘 어울리게 하는,소리의 균형을 맞추는,서로의 호흡을 맞추는,합창에 열심인,합주에 능한,지휘에 잘 반응하는,지휘를 자신 있게 하는,모둠 연습을 이끄는,맡은 부분을 책임지는,친구의 연주를 돋보이게 하는,연주의 흐름을 침착하게 이어 가는,연습 역할을 고르게 나누는,연습 의견을 부드럽게 나누는,함께 만드는 기쁨을 아는"],
+["표현·해석","셈여림을 잘 살리는,악상 기호를 잘 지키는,음악적 표현이 풍부한,곡의 느낌을 섬세하게 살리는,곡 해석력이 있는,자신만의 해석이 있는,작곡가의 의도를 헤아리는,곡의 흐름을 이해하는,곡에 어울리는 빠르기를 찾는,감정의 변화를 소리로 나타내는,긴장과 이완을 살리는,대비를 뚜렷하게 표현하는,여백의 아름다움을 아는,음 하나에도 정성을 담는,음악을 몸짓으로 표현하는,음악을 그림으로 표현하는,음악을 이야기로 풀어내는,음악에 깊이 몰입하는"],
+["악보·음악 지식","악보를 잘 읽는,처음 보는 악보도 잘 연주하는,악보를 정확히 그리는,악보에 연주 계획을 적는,음이름과 계이름을 아는,음표의 길이를 이해하는,박자표를 이해하는,조표를 이해하는,음계를 이해하는,화음의 구성을 이해하는,성부의 짜임을 이해하는,악곡의 형식을 파악하는,음악 요소를 잘 찾아내는,음악 용어를 정확히 쓰는,악기의 종류와 특징을 아는,음악 개념을 쉽게 설명하는,이론을 연주에 적용하는,음악 지식이 풍부한"],
+["창작","가락을 잘 짓는,노랫말을 잘 쓰는,새로운 박자꼴을 만드는,화음을 넣어 곡을 꾸미는,형식에 맞추어 곡을 짓는,곡을 새롭게 바꾸어 보는,즉흥 연주를 즐기는,발상이 독창적인,주변의 소리로 음악을 만드는,새로운 소리를 찾아내는,이야기를 음악으로 만드는,장면에 어울리는 음악을 고르는,악기 구성을 알맞게 짜는,작곡 도구를 잘 활용하는,만든 곡을 꾸준히 다듬는,만든 곡을 악보로 남기는,창작 의도를 잘 설명하는,친구와 함께 곡을 만드는"],
+["감상·비평","음악을 귀 기울여 듣는,악기 소리를 잘 구별하는,주제 가락을 찾아내는,두 곡을 비교하며 듣는,연주의 차이를 알아채는,곡의 분위기를 말로 잘 나타내는,감상을 풍부하게 나누는,감상문을 깊이 있게 쓰는,근거를 들어 평가하는,곡의 배경을 찾아보는,음악과 장면의 관계를 이해하는,음악적 감수성이 풍부한,심미안이 있는,음악에서 감동을 느낄 줄 아는,자신의 음악 취향을 설명하는,친구의 연주를 존중하는,연주의 좋은 점을 찾아 주는,바른 태도로 감상하는"],
+["국악","국악에 관심이 깊은,전통 음악을 아끼는,장단을 잘 타는,장단을 정확히 치는,장구를 능숙하게 치는,국악기를 바르게 다루는,단소를 맑게 부는,국악기의 음색을 구별하는,시김새를 잘 살리는,민요를 구성지게 부르는,지역별 민요의 특징을 아는,메기고 받는 소리를 즐기는,추임새를 알맞게 넣는,판소리의 멋을 아는,사물놀이의 흥을 살리는,신명 나게 연주하는,정간보를 읽을 줄 아는,국악의 갈래를 이해하는"],
+["음악 문화·생활","다양한 음악을 즐기는,여러 나라의 음악을 존중하는,대중음악을 깊이 이해하는,영화 음악에 관심이 많은,시대별 음악의 특징을 아는,음악사에 관심이 많은,작곡가의 삶에 관심을 갖는,음악과 사회의 관계를 생각하는,음악과 다른 예술을 연결하는,음악의 쓰임새를 탐구하는,생활 속에서 음악을 찾는,음악으로 마음을 돌보는,좋은 음악을 나눌 줄 아는,공연 관람을 즐기는,음악회 예절을 잘 지키는,음악 저작권을 존중하는,음악 관련 직업에 관심이 많은,학교 음악 행사에 적극적인"],
+["무대·발표","무대 표현력이 좋은,무대에서 당당한,무대 예절이 바른,무대 구성을 잘하는,새로운 무대에 도전하는,발표를 즐기는,발표 준비가 철저한,곡 소개를 잘하는,긴장을 잘 다루는,끝까지 집중하여 연주하는,관객과 교감하는,소리를 멀리까지 전하는,표정이 살아 있는,몸짓이 자연스러운,무대에서 더욱 빛나는,연주를 스스로 돌아보는,친구의 발표를 응원하는,무대를 알차게 이끄는"],
+["연습·수업 태도","음악 수업을 즐기는,수업에 적극 참여하는,설명을 집중해 듣는,시범을 잘 보고 따라 하는,궁금한 점을 묻는,연습을 꾸준히 하는,연습 계획을 세우는,스스로 연습 방법을 찾는,천천히 정확하게 연습하는,까다로운 부분을 거듭 익히는,작은 부분까지 다듬는,자신의 연주를 녹음해 들어 보는,쉬는 시간에도 연습하는,조언을 연주에 반영하는,친구의 연습을 돕는,악보와 준비물을 잘 챙기는,과제를 정성껏 해내는,음악실 규칙을 지키는"],
+["성장하는 모습","음악적 잠재력이 큰,연주력이 향상된,처음보다 눈에 띄게 나아진,음정이 점점 안정되는,박자 감각을 길러 가는,악보 읽기를 익혀 가는,호흡을 길게 하는 연습을 하는,손가락 움직임이 부드러워지는,합주에서 듣는 힘을 기르는,표현의 폭이 넓어지는,소리 내기에 자신감이 붙는,발표에 용기를 내기 시작한,음악에 흥미를 키워 가는,수업 참여가 늘어나는,연습하는 습관을 들여 가는,새로운 곡에 도전하는,자신의 속도로 익혀 가는,격려에 힘을 얻는"],
+["성격","밝은,활발한,긍정적인,적극적인,열정적인,자신감 있는,재치 있는,차분한,신중한,진지한,섬세한,감수성이 풍부한,겸손한,성실한,꼼꼼한,끈기 있는,호기심이 많은,창의적인"],
+["행동 특성","책임감 있는,배려심 깊은,협력적인,예의 바른,경청하는,조언을 귀담아듣는,공감 능력이 뛰어난,먼저 다가가는,친구를 격려하는,의견을 조율하는,지도력 있는,솔선수범하는,자기주도적인,집중력 있는,맡은 일을 완수하는,규칙을 지키는,뒷정리를 잘하는,새로운 일에 도전하는"]
+].map(([n,w])=>[n,w.split(",")]);
+let W=A.flatMap(a=>a[1]),WS=new Set(W),boxes=[];const $=i=>document.getElementById(i),KEY="music-share";
+const S={},U={},dirty={},busy={},timer={};let L={};
+const st=k=>S[k]??={t:[],m:""},un=k=>U[k]??=[];
+let rid="",cur="",R=[],db=null,ready=false,failed=false,dl=null,area=-1,editing=null;
+const mem=(k,v)=>{try{return v===undefined?localStorage.getItem(k):localStorage.setItem(k,v)}catch{return null}};
+rid=mem(KEY+"-class")||"";cur=mem(KEY+"-cur")||"";
+const say=t=>$("status").textContent=t;
+const picked=k=>{const t=st(k).t;return[...W.filter(x=>t.includes(x)),...t.filter(x=>!WS.has(x))]};
+const esc=x=>String(x).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+const REN={"품행이 방정한":"품행이 단정한","나날이 적극적인":"적극성이 커지는"};/* 바뀐 어휘: 예전 기록을 새 말로 읽는다 */
+const clean=d=>({t:Array.isArray(d?.t)?[...new Set(d.t.filter(x=>typeof x==="string"&&x.length<60).map(x=>WS.has(x)?x:REN[x]||x))]:[],m:typeof d?.m==="string"?d.m:""});
+const cleanR=d=>({title:String(d?.title||"이름 없는 반"),at:Number(d?.at)||0,list:(Array.isArray(d?.list)?d.list:[]).filter(x=>x&&x.k&&x.n).map(x=>({k:String(x.k),id:String(x.id??""),n:String(x.n)}))});
+const EX={title:"1학년 1반 (예시)",at:0,list:"고윤정 김고은 김유정 김지원 노윤서 박보검 박보영 박지훈 박진영 변우석 설윤 아이유 안유진 안효섭 유재석 장원영 전정국 제니 추영우 카리나 한소희 한효주".split(" ").map((n,i)=>({k:"ex"+(10101+i),id:String(10101+i),n}))};
+const order=()=>Object.keys(L).sort((a,b)=>L[a].at-L[b].at);
+
+$("areas").innerHTML=["전체",...A.map(a=>a[0])].map((n,i)=>`<button data-i="${i-1}" aria-pressed="${!i}">${n}</button>`).join("");
+
+function filter(){
+  const q=$("q").value.replace(/\s/g,""),only=$("only").checked;let any=0;
+  [...$("all").children].forEach((f,i)=>{let n=0;const hit=A[i][0].replace(/\s/g,"").includes(q);
+    if(area<0||area===i)for(const l of f.querySelectorAll("label")){const b=l.firstChild,ok=(hit||b.value.replace(/\s/g,"").includes(q))&&(!only||b.checked);l.hidden=!ok;n+=ok}
+    f.hidden=!n&&!(area===i&&!q&&!only);any+=n});
+  $("none").hidden=any>0;
+}
+function pickClass(){
+  if(!Object.keys(L).length)L={ex:structuredClone(EX)};
+  const o=order();if(!L[rid])rid=o[0]||"";
+  R=L[rid]?.list||[];if(!R.some(r=>r.k===cur))cur=R[0]?.k||"";
+  $("cls").innerHTML=o.map(i=>`<option value="${esc(i)}">${esc(L[i].title)} (${L[i].list.length}명)</option>`).join("");
+  $("cls").value=rid;$("cls").disabled=!o.length;
+  $("list").innerHTML=R.map(r=>`<button data-k="${esc(r.k)}"><small>${esc(r.id)}</small><b>${esc(r.n)}</b><i></i></button>`).join("");
+}
+function paint(){
+  $("edit").disabled=!ready||!rid;$("add").disabled=!ready;$("copy").disabled=$("copyall").disabled=$("csv").disabled=!ready||!R.length;
+  $("work").hidden=!R.length;$("empty").hidden=!ready||R.length>0;
+  if(!R.length)return;
+  const s=st(cur),i=R.findIndex(r=>r.k===cur),r=R[i],set=new Set(s.t);
+  $("who").innerHTML=`${esc(r.n)}<small>${esc(r.id)} · ${s.t.length}개 선택</small>`;
+  boxes.forEach(b=>{b.checked=set.has(b.value);b.disabled=!ready});
+  if($("memo").value!==s.m)$("memo").value=s.m;
+  $("chosen").innerHTML=s.t.length?picked(cur).map(x=>`<button data-w="${esc(x)}" title="누르면 빠집니다">${esc(x)} <span aria-hidden="true">×</span></button>`).join(""):"";
+  for(const f of $("all").children){const n=f.querySelectorAll(":checked").length;f.querySelector("legend span").textContent=n?n+"개":""}
+  for(const b of $("list").children){const o=st(b.dataset.k);b.setAttribute("aria-current",b.dataset.k===cur);b.lastChild.textContent=o.t.length||(o.m?"메모":"")}
+  $("prev").disabled=i===0;$("next").disabled=i===R.length-1;
+  $("undo").disabled=!un(cur).length;$("clear").disabled=!s.t.length;
+  filter();
+}
+function go(k){flush(cur);cur=k;mem(KEY+"-cur",k);
+  paint();$("list").querySelector("[aria-current=true]").scrollIntoView({block:"nearest",inline:"nearest"})}
+const saved=()=>say(db?"모두 저장되었습니다":"이 브라우저에만 저장되었습니다");
+function queue(k,ms){dirty[k]=true;say("저장하는 중입니다");clearTimeout(timer[k]);timer[k]=setTimeout(()=>flush(k),ms)}
+async function flush(k){
+  if(!dirty[k]||busy[k]||!ready)return;
+  clearTimeout(timer[k]);busy[k]=true;dirty[k]=false;
+  try{
+    if(db)await db.doc("students/"+k).set({t:[...st(k).t],m:st(k).m});
+    else{const d=JSON.parse(localStorage.getItem(KEY)||"{}");d[k]=S[k];localStorage.setItem(KEY,JSON.stringify(d))}
+    failed=false;
+  }catch{dirty[k]=true;failed=true}
+  busy[k]=false;
+  if(failed){say("저장하지 못했습니다. 다시 시도하는 중입니다");clearTimeout(timer[k]);timer[k]=setTimeout(()=>flush(k),5000)}
+  else if(dirty[k])flush(k);
+  else if(!Object.values(dirty).some(Boolean))saved();
+}
+const push=()=>{const u=un(cur);u.push([...st(cur).t]);if(u.length>50)u.shift()};
+$("list").onclick=e=>{const b=e.target.closest("button");if(b)go(b.dataset.k)};
+const step=d=>{const r=R[R.findIndex(r=>r.k===cur)+d];if(r)go(r.k)};
+$("prev").onclick=()=>step(-1);$("next").onclick=()=>step(1);
+$("all").onchange=e=>{const v=e.target.value,s=st(cur);push();s.t=e.target.checked?[...s.t,v]:s.t.filter(x=>x!==v);queue(cur,400);paint()};
+$("chosen").onclick=e=>{const b=e.target.closest("button");if(!b)return;push();st(cur).t=st(cur).t.filter(x=>x!==b.dataset.w);queue(cur,400);paint()};
+$("memo").oninput=e=>{st(cur).m=e.target.value;queue(cur,800)};
+$("memo").onblur=()=>{flush(cur);paint()};
+$("undo").onclick=()=>{st(cur).t=un(cur).pop();queue(cur,400);paint()};
+$("clear").onclick=()=>{push();st(cur).t=[];queue(cur,400);paint()};
+$("q").oninput=$("only").onchange=filter;
+$("areas").onclick=e=>{const b=e.target.closest("button");if(!b)return;area=+b.dataset.i;for(const x of $("areas").children)x.setAttribute("aria-pressed",x===b);filter()};
+$("cls").onchange=e=>{flush(cur);rid=e.target.value;mem(KEY+"-class",rid);cur="";pickClass();paint()};
+const words=k=>picked(k).join(", ");
+async function copy(b,t){const o=b.dataset.l||(b.dataset.l=b.textContent);
+  try{await navigator.clipboard.writeText(t);b.textContent="복사했습니다"}catch{b.textContent="복사하지 못했습니다"}
+  setTimeout(()=>b.textContent=o,1600)}
+$("copy").onclick=e=>{const r=R.find(r=>r.k===cur);copy(e.currentTarget,`${r.id} ${r.n}\n특성: ${words(cur)}\n관찰 메모: ${st(cur).m}`)};
+const rows=()=>[["학번/번호","이름","특성","관찰 메모"],...R.map(r=>[r.id,r.n,words(r.k),st(r.k).m])];
+$("copyall").onclick=e=>copy(e.currentTarget,rows().map(r=>r.map(x=>x.replace(/[\t\r\n]+/g," ")).join("\t")).join("\n"));
+$("csv").onclick=async()=>{try{await dl.save({filename:L[rid].title.replace(/[\\/:*?"<>|]/g," ")+" 음악 역량.csv",data:"\ufeff"+rows().map(r=>r.map(x=>'"'+x.replace(/"/g,'""')+'"').join(",")).join("\r\n")})}catch{}};
+
+/* 단어 고치기: 기본 단어는 그대로 두고 바뀐 점만 따로 저장한다 */
+const E0=()=>({del:[],ren:[],add:[]}),bare=x=>String(x??"").replace(/\s+/g," ").trim();
+const cleanE=d=>{const f=(a,g)=>(Array.isArray(a)?a:[]).filter(g),s=x=>typeof x==="string"&&bare(x)&&x.length<60;return{del:f(d?.del,s),ren:f(d?.ren,x=>s(x?.a)&&s(x?.b)).map(x=>({a:x.a,b:x.b})),add:f(d?.add,x=>s(x?.w)&&A.some(a=>a[0]===x.area)).map(x=>({area:x.area,w:x.w}))}};
+let E=E0(),V=[];
+function build(){
+  const del=new Set(E.del),ren=new Map(E.ren.map(x=>[x.a,x.b])),seen=new Set();
+  V=A.map(([n,w])=>[...w.filter(x=>!del.has(x)).map(x=>({w:ren.get(x)||x,a:x})),...E.add.filter(x=>x.area===n).map(x=>({w:x.w}))].filter(x=>!seen.has(x.w)&&seen.add(x.w)));
+  W=V.flat().map(x=>x.w);WS=new Set(W);let k=0;
+  $("all").innerHTML=A.map(([n],i)=>`<fieldset data-i="${i}"><legend>${n}<span></span></legend><div class="w">${V[i].map(x=>`<label><input type="checkbox" id="c${k++}" value="${esc(x.w)}">${esc(x.w)}</label>`).join("")}</div></fieldset>`).join("");
+  boxes=[...$("all").querySelectorAll("input")];
+}
+async function saveE(next){
+  const old=E;E=next;build();paint();
+  try{if(db)await db.doc("settings/words").set(structuredClone(E));else localStorage.setItem(KEY+"-w",JSON.stringify(E));saved();return true}
+  catch{E=old;build();paint();say("단어를 저장하지 못했습니다. 잠시 뒤 다시 시도하세요");return false}
+}
+const copyE=()=>structuredClone(E),where=w=>{const i=V.findIndex(a=>a.some(x=>x.w===w));return i<0?"":A[i][0]};
+let tt;function toast(t,undo){$("tmsg").textContent=t;$("tundo").hidden=!undo;$("tundo").onclick=async()=>{$("toast").hidden=true;if(await undo())say("되돌렸습니다")};$("toast").hidden=false;clearTimeout(tt);tt=setTimeout(()=>$("toast").hidden=true,9000)}
+async function removeWord(i,w){
+  const old=copyE(),n=copyE(),x=V[i].find(x=>x.w===w);if(!x)return;
+  if(x.a){n.del.push(x.a);n.ren=n.ren.filter(r=>r.a!==x.a)}else n.add=n.add.filter(y=>!(y.w===w&&y.area===A[i][0]));
+  if(await saveE(n))toast(`'${w}' 단어를 삭제했습니다.`,()=>saveE(old));
+}
+async function renameWord(i,w,b){
+  const n=copyE(),x=V[i].find(x=>x.w===w);if(!x)return true;
+  if(x.a){n.ren=n.ren.filter(r=>r.a!==x.a);if(b!==x.a)n.ren.push({a:x.a,b})}else n.add.forEach(y=>{if(y.w===w&&y.area===A[i][0])y.w=b});
+  if(!await saveE(n))return false;
+  const sw=t=>[...new Set(t.map(y=>y===w?b:y))];let c=0;
+  for(const k in S)if(S[k].t.includes(w)){S[k].t=sw(S[k].t);queue(k,150);c++}
+  for(const k in U)U[k]=U[k].map(sw);
+  paint();toast(`'${w}' 단어를 '${b}'(으)로 바꿨습니다.`+(c?` 이미 체크한 학생 ${c}명에게도 반영했습니다.`:""));return true;
+}
+async function addWords(i,list){
+  const old=copyE(),n=copyE(),name=A[i][0];
+  for(const w of list){if(A[i][1].includes(w)&&n.del.includes(w))n.del=n.del.filter(x=>x!==w);else n.add.push({area:name,w})}
+  if(!await saveE(n))return false;
+  toast(`'${name}' 영역에 ${list.length===1?`'${list[0]}' 단어를`:`단어 ${list.length}개를`} 추가했습니다.`,()=>saveE(old));return true;
+}
+let wi=0,ww="",mode="";
+function wordBox(m,i,w){
+  mode=m;wi=i;ww=w;$("wh").textContent=m==="edit"?"단어 수정":"단어 추가";
+  $("wl").textContent=m==="edit"?`'${w}'을(를) 바꿀 말`:`'${A[i][0]}' 영역에 넣을 단어`;
+  $("wn").textContent=m==="edit"?"이미 이 단어를 체크한 학생의 기록도 함께 바뀝니다.":"여러 개는 쉼표로 나누어 적습니다.";
+  $("wt").value=m==="edit"?w:"";$("wdlg").showModal();$("wt").focus();$("wt").select();
+}
+$("wform").onsubmit=async e=>{
+  e.preventDefault();const raw=$("wt").value,no=t=>{$("wn").textContent=t;$("wt").focus()};
+  const list=[...new Set((mode==="edit"?[raw]:raw.split(/[,\n，]/)).map(bare).filter(Boolean))];
+  if(!list.length)return no("단어를 입력하세요.");
+  if(mode==="edit"&&/[,，]/.test(raw))return no("수정할 때는 쉼표 없이 한 단어만 적으세요.");
+  if(mode==="edit"&&list[0]===ww)return $("wdlg").close();
+  const long=list.find(x=>x.length>40);if(long)return no("한 단어는 40자까지 쓸 수 있습니다.");
+  const dup=list.find(x=>WS.has(x));if(dup)return no(`'${dup}'은(는) 이미 '${where(dup)}' 영역에 있습니다.`);
+  $("wsave").disabled=true;const ok=mode==="edit"?await renameWord(wi,ww,list[0]):await addWords(wi,list);$("wsave").disabled=false;
+  if(ok)$("wdlg").close();else no("저장하지 못했습니다. 잠시 뒤 다시 시도하세요.");
+};
+$("wcancel").onclick=()=>$("wdlg").close();
+/* 우클릭 메뉴 */
+const menu=$("menu");let from=null,sureE=false,sy=0;
+const shut=()=>{if(menu.hidden)return;menu.hidden=true;for(const x of document.querySelectorAll(".aim"))x.classList.remove("aim")};
+function openMenu(f,l,x,y){
+  if(!ready)return;shut();wi=+f.dataset.i;ww=l?l.firstChild.value:"";from=l?l.firstChild:null;sureE=false;
+  $("mw").textContent=ww||A[wi][0];$("medit").hidden=$("mdel").hidden=!l;
+  $("mreset").hidden=!(E.del.length+E.ren.length+E.add.length);$("mreset").textContent="모든 단어를 처음대로";
+  l?.classList.add("aim");menu.hidden=false;sy=scrollY;
+  const r=menu.getBoundingClientRect();menu.style.left=Math.max(8,Math.min(x,innerWidth-r.width-8))+"px";menu.style.top=Math.max(8,Math.min(y,innerHeight-r.height-8))+"px";
+  menu.querySelector("button:not([hidden])").focus({preventScroll:true});
+}
+const hit=e=>{const f=e.target.closest?.("#all fieldset");return f&&{f,l:e.target.closest("label")}};
+document.addEventListener("contextmenu",e=>{
+  if(e.target.closest?.("#menu"))return e.preventDefault();
+  const h=hit(e);if(!h)return shut();
+  e.preventDefault();clearTimeout(lp);let x=e.clientX,y=e.clientY;
+  if(!x&&!y){const r=(h.l||h.f).getBoundingClientRect();x=r.left+20;y=r.bottom}
+  openMenu(h.f,h.l,x,y);
+});
+/* 화면을 길게 눌러도 열린다 */
+let lp=0,held=false,px=0,py=0;
+$("all").addEventListener("pointerdown",e=>{held=false;if(e.pointerType!=="touch")return;const h=hit(e);if(!h)return;px=e.clientX;py=e.clientY;clearTimeout(lp);lp=setTimeout(()=>{held=true;openMenu(h.f,h.l,px,py)},550)});
+$("all").addEventListener("pointermove",e=>{if(Math.hypot(e.clientX-px,e.clientY-py)>10)clearTimeout(lp)});
+for(const t of["pointerup","pointercancel"])addEventListener(t,()=>clearTimeout(lp));
+$("all").addEventListener("click",e=>{if(held){held=false;e.preventDefault();e.stopPropagation()}},true);
+document.addEventListener("pointerdown",e=>{if(!e.target.closest?.("#menu"))shut()},true);
+addEventListener("scroll",()=>{if(Math.abs(scrollY-sy)>4)shut()},{passive:true});addEventListener("resize",shut);addEventListener("blur",shut);
+menu.onkeydown=e=>{const b=[...menu.querySelectorAll("button:not([hidden])")],i=b.indexOf(document.activeElement);
+  if(e.key==="Escape"){shut();from?.focus()}else if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();b[(i+(e.key==="ArrowDown"?1:b.length-1))%b.length].focus()}else if(e.key==="Tab")shut()};
+$("medit").onclick=()=>{shut();wordBox("edit",wi,ww)};
+$("madd").onclick=()=>{shut();wordBox("add",wi,"")};
+$("mdel").onclick=()=>{shut();removeWord(wi,ww)};
+$("mreset").onclick=async()=>{if(!sureE){sureE=true;$("mreset").textContent="한 번 더 누르면 처음대로 돌아갑니다";return}
+  shut();const old=copyE();if(await saveE(E0()))toast("모든 단어를 처음대로 되돌렸습니다.",()=>saveE(old))};
+
+/* 명렬 편집 */
+/* 표를 붙여 넣으면 칸마다 줄이 나뉘기도 하므로 한 학생을 한 줄로 합친다 */
+const isNum=x=>/^\d+[.번]?$/.test(x),HEAD=/^(학번또는번호|학번\/번호|학번|번호|이름|성명|연번|순번|성별|비고)+$/,SEX=/^(남|여|남자|여자|남학생|여학생)$/;
+function norm(text){
+  const a=text.split(/\r?\n/).map(x=>x.replace(/[\u00a0\u3000]/g," ").trim()).filter(x=>x&&!HEAD.test(x.replace(/\s/g,""))&&!SEX.test(x));
+  if(!a.some(isNum))return a.join("\n");
+  const h=a.length/2;
+  if(h>1&&a.every((x,i)=>isNum(x)===(i<h)))return a.slice(0,h).map((x,i)=>x+"\t"+a[h+i]).join("\n");
+  const out=[];
+  if(!/\d/.test(a[0])&&a.every((x,i)=>isNum(x)===(i%2===1))&&a.length%2===0){for(let i=0;i<a.length;i+=2)out.push(a[i+1]+"\t"+a[i]);return out.join("\n")}
+  let b=[];const flush=()=>{if(b.length)out.push(b.join("\t"));b=[]};
+  for(const x of a){
+    if(isNum(x)){if(b.length&&b[b.length-1].length===x.length)flush();b.push(x)}
+    else if(/\d/.test(x)){flush();out.push(x)}
+    else{b.push(x);flush()}
+  }
+  flush();return out.join("\n");
+}
+function parse(text){
+  text=norm(text);
+  const out=[];
+  for(const line of text.split(/\r?\n/)){
+    let p=line.trim().split(/[\t, ]+/).filter(Boolean);{const q=p.filter(x=>!SEX.test(x));if(q.some(x=>!isNum(x)))p=q}
+    if(!p.length||/^(학번|번호|학번\/번호|이름|성명|연번)$/.test(p[0]))continue;
+    const n=p.filter(x=>!/^\d+[.번]?$/.test(x)).join(" "),d=p.filter(x=>/^\d+[.번]?$/.test(x)).map(x=>x.replace(/\D/g,"")).sort((a,b)=>b.length-a.length)[0];
+    if(!n)return{err:`이름이 없는 줄이 있습니다: ${line.trim()}`};
+    out.push({id:d||"",n});
+  }
+  out.forEach((r,i)=>{if(!r.id)r.id=String(i+1)});
+  const seen=new Set();
+  for(const r of out){if(seen.has(r.id))return{err:`번호 ${r.id}이(가) 두 번 있습니다.`};seen.add(r.id)}
+  return out.length?{list:out}:{err:"학생을 한 명 이상 입력하세요."};
+}
+function plan(){
+  const p=parse($("names").value);if(p.err)return p;
+  const old=editing?L[editing].list:[],used=new Set(),keep=$("keep").checked;
+  const take=o=>{if(o)used.add(o.k);return o?.k};
+  p.list.forEach(r=>r.k=take(old.find(o=>o.id===r.id&&o.n===r.n)));
+  p.list.forEach(r=>{if(!r.k){const c=old.filter(o=>o.n===r.n&&!used.has(o.k));if(c.length===1)r.k=take(c[0])}});
+  const ren=p.list.filter(r=>!r.k&&old.some(o=>o.id===r.id&&!used.has(o.k)));
+  if(keep)ren.forEach(r=>r.k=take(old.find(o=>o.id===r.id&&!used.has(o.k))));
+  const gone=old.filter(o=>!used.has(o.k)),lost=gone.filter(o=>st(o.k).t.length||st(o.k).m);
+  return{list:p.list,ren:ren.length,gone,lost};
+}
+let armed="";
+function preview(){
+  armed="";$("drop").textContent="이 명렬 삭제";
+  const p=plan();$("keepbox").hidden=!(p.ren);
+  $("save").disabled=!!p.err;
+  $("save").textContent=p.lost?.length?`${p.lost.length}명 기록을 지우고 저장`:"저장";
+  $("note").textContent=p.err||`학생 ${p.list.length}명`+(p.gone.length?`, 명렬에서 빠지는 학생 ${p.gone.length}명`:"")+(p.lost.length?`. ${p.lost.map(o=>o.n).join(", ")} 학생의 체크와 메모는 지워지며 되살릴 수 없습니다.`:"");
+}
+function open(id){
+  flush(cur);editing=id;$("dt").textContent=id?"명렬 편집":"새 명렬 추가";
+  $("title").value=id?L[id].title:"";$("names").value=id?L[id].list.map(r=>r.id+"\t"+r.n).join("\n"):"";
+  $("keep").checked=false;$("drop").hidden=!id;preview();$("dlg").showModal();
+}
+const nid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+async function wipe(list){for(const o of list){clearTimeout(timer[o.k]);dirty[o.k]=false;delete S[o.k];delete U[o.k];if(db)await db.doc("students/"+o.k).delete()}
+  const d=JSON.parse(localStorage.getItem(KEY)||"{}");for(const o of list)delete d[o.k];localStorage.setItem(KEY,JSON.stringify(d))}
+const storeL=()=>localStorage.setItem(KEY+"-r",JSON.stringify(L));
+$("edit").onclick=()=>open(rid);$("add").onclick=$("add2").onclick=()=>open(null);
+$("names").onpaste=e=>{
+  const c=e.clipboardData;if(!c)return;
+  let t=c.getData("text/plain");const h=c.getData("text/html");
+  if(/<tr/i.test(h)){
+    const rows=[...new DOMParser().parseFromString(h,"text/html").querySelectorAll("tr")].filter(r=>!r.querySelector("tr")).map(r=>[...r.cells].map(x=>x.textContent.replace(/\s+/g," ").trim()).filter(Boolean).join("\t")).filter(Boolean);
+    if(rows.length)t=rows.join("\n");
+  }
+  t=norm(t);if(!t)return;
+  e.preventDefault();const x=$("names"),v=x.value,i=x.selectionStart,j=x.selectionEnd;
+  const pre=i&&v[i-1]!=="\n"&&t.includes("\n")?"\n":"";
+  x.setRangeText(pre+t+(j<v.length&&v[j]!=="\n"&&t.includes("\n")?"\n":""),i,j,"end");preview();
+};
+$("cancel").onclick=()=>$("dlg").close();
+$("names").oninput=$("keep").onchange=preview;
+$("form").onsubmit=async e=>{
+  e.preventDefault();const p=plan();if(p.err)return preview();
+  const id=editing||nid(),doc={title:$("title").value.trim()||"새 명렬",at:L[id]?.at||Date.now(),list:p.list.map(r=>({k:r.k||"s"+nid(),id:r.id,n:r.n}))};
+  $("save").disabled=true;
+  try{
+    if(db)await db.doc("rosters/"+id).set(doc);
+    L[id]=doc;if(!db)storeL();
+    await wipe(p.gone);
+    rid=id;mem(KEY+"-class",id);pickClass();paint();saved();$("dlg").close();
+  }catch{$("note").textContent="저장하지 못했습니다. 잠시 뒤 다시 저장하세요."}
+  $("save").disabled=false;
+};
+$("drop").onclick=async()=>{
+  if(armed!==editing){armed=editing;$("drop").textContent="정말 삭제하기";$("note").textContent=`${L[editing].title} 명렬과 학생 ${L[editing].list.length}명의 체크, 메모가 모두 지워지며 되살릴 수 없습니다.`;return}
+  const id=editing,list=L[id].list;$("drop").disabled=true;
+  try{await wipe(list);if(db)await db.doc("rosters/"+id).delete();delete L[id];if(!db)storeL();
+    pickClass();paint();saved();$("dlg").close()}catch{$("note").textContent="삭제하지 못했습니다. 잠시 뒤 다시 시도하세요."}
+  $("drop").disabled=false;
+};
+
+/* 백업과 복원 */
+let sure=false;
+const plain=()=>{sure=false;$("bload").textContent="붙여 넣은 글로 복원"};
+$("bk").onclick=()=>{flush(cur);plain();$("bt").value=JSON.stringify({app:"music-traits",rosters:L,students:S,words:E});$("bn").textContent="복원하려면 위 칸의 글을 지우고 보관해 둔 백업 글을 붙여 넣으세요.";$("bdlg").showModal()};
+$("bt").oninput=plain;$("bclose").onclick=()=>$("bdlg").close();
+$("bcopy").onclick=e=>copy(e.currentTarget,$("bt").value);
+$("bload").onclick=()=>{
+  let d;try{d=JSON.parse($("bt").value);if(d.app!=="music-traits"||!d.rosters||!Object.keys(d.rosters).length)throw 0}catch{$("bn").textContent="백업 글을 읽을 수 없습니다. 처음부터 끝까지 복사했는지 확인하세요.";return}
+  if(!sure){sure=true;$("bload").textContent="지금 내용을 바꾸고 복원";$("bn").textContent="지금 이 브라우저에 있는 명렬과 체크 내용이 백업 내용으로 모두 바뀝니다. 한 번 더 누르면 복원합니다.";return}
+  for(const k in timer)clearTimeout(timer[k]);
+  for(const o of[S,U,dirty])for(const k in o)delete o[k];
+  E=cleanE(d.words);build();
+  L={};for(const i in d.rosters)L[i]=cleanR(d.rosters[i]);for(const i in d.students||{})S[i]=clean(d.students[i]);
+  try{storeL();localStorage.setItem(KEY+"-w",JSON.stringify(E));localStorage.setItem(KEY,JSON.stringify(S));saved()}catch{say("저장하지 못했습니다")}
+  rid="";cur="";pickClass();paint();$("bdlg").close();
+};
+addEventListener("pagehide",()=>flush(cur));
+document.addEventListener("visibilitychange",()=>{if(document.hidden)flush(cur)});
+function local(){try{E=cleanE(JSON.parse(mem(KEY+"-w")||"{}"));build();const d=JSON.parse(mem(KEY)||"{}");for(const i in d)S[i]=clean(d[i]);const r=JSON.parse(mem(KEY+"-r")||"{}");for(const i in r)L[i]=cleanR(r[i])}catch{}
+  ready=true;say("이 브라우저에만 저장됩니다");pickClass();paint()}
+build();paint();
+(async()=>{
+  const use=window.claude?.use;
+  if(!use){dl={save:async({filename,data})=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([data],{type:"text/csv;charset=utf-8"}));a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}};$("csv").hidden=false;return local()}
+  use("downloads").then(d=>{dl=d;$("csv").hidden=!d}).catch(()=>{});
+  local();
+})();
+}
+</script></body></html>
